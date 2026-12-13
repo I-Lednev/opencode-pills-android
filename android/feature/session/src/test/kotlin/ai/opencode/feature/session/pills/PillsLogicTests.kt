@@ -113,4 +113,51 @@ class PillsLogicTests {
         assertNull(parseCbrRates("""{"Valute":{"USD":"x"}}"""))
         assertNull(parseCbrRates("""{"Valute":[]}"""))
     }
+
+    @Test
+    fun convertBalanceCnyToRub() {
+        val money = convertBalance(Balance("CNY", 12.0, true), "RUB", Rates(80.0, 12.0))
+        assertEquals(144.0, money?.amount ?: 0.0, 0.001)
+        assertEquals("RUB", money?.currency)
+    }
+
+    @Test
+    fun convertBalanceCnyToUsd() {
+        val money = convertBalance(Balance("CNY", 12.0, true), "USD", Rates(80.0, 12.0))
+        assertEquals(1.8, money?.amount ?: 0.0, 0.001)
+        assertEquals("USD", money?.currency)
+    }
+
+    @Test
+    fun convertBalanceNativeNeedsNoRates() {
+        val money = convertBalance(Balance("CNY", 12.0, true), "CNY", null)
+        assertEquals(12.0, money?.amount ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun convertUsdToCny() {
+        val money = convertUsd(1.5, "CNY", Rates(80.0, 12.0))
+        assertEquals(10.0, money?.amount ?: 0.0, 0.001)
+        assertEquals("CNY", money?.currency)
+    }
+
+    @Test
+    fun convertUsdToRub() {
+        val money = convertUsd(1.5, "RUB", Rates(80.0, 12.0))
+        assertEquals(120.0, money?.amount ?: 0.0, 0.001)
+        assertEquals("RUB", money?.currency)
+    }
+
+    @Test
+    fun convertUsdStaysUsdWithoutRates() {
+        val money = convertUsd(1.5, "USD", null)
+        assertEquals(1.5, money?.amount ?: 0.0, 0.001)
+        assertEquals("USD", money?.currency)
+    }
+
+    @Test
+    fun convertUsdToCnyWithoutRateFallsBack() {
+        val incomplete = Rates(80.0, null)
+        assertNull(convertUsd(1.5, "CNY", incomplete))
+    }
 }

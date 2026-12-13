@@ -122,6 +122,29 @@ fun parseBalance(json: String): Balance? = runCatching {
 
 data class Rates(val usdRub: Double, val cnyRub: Double?)
 
+data class Money(val amount: Double, val currency: String)
+
+fun convertBalance(balance: Balance, target: String, rates: Rates?): Money? {
+    if (target == balance.currency) return Money(balance.total, target)
+    val usdRub = rates?.usdRub ?: return null
+    val cnyRub = rates.cnyRub ?: return null
+    return when {
+        balance.currency == "CNY" && target == "RUB" -> Money(balance.total * cnyRub, "RUB")
+        balance.currency == "CNY" && target == "USD" -> Money(balance.total * cnyRub / usdRub, "USD")
+        else -> null
+    }
+}
+
+fun convertUsd(cost: Double, target: String, rates: Rates?): Money? {
+    if (target == "USD") return Money(cost, "USD")
+    val usdRub = rates?.usdRub ?: return null
+    return when (target) {
+        "RUB" -> Money(cost * usdRub, "RUB")
+        "CNY" -> rates.cnyRub?.let { Money(cost * usdRub / it, "CNY") }
+        else -> null
+    }
+}
+
 fun parseCbrRates(json: String): Rates? = runCatching {
     val valute = Json.parseToJsonElement(json).jsonObject["Valute"]?.jsonObject ?: return null
     val usd = valute["USD"]?.jsonObject?.get("Value")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: return null

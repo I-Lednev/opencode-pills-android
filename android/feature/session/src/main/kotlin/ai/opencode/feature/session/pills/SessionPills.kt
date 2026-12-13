@@ -10,7 +10,6 @@ import ai.opencode.core.ui.openCodeTapTarget
 import ai.opencode.core.R as CoreR
 import ai.opencode.feature.session.SessionFeature.Action
 import ai.opencode.feature.session.SessionFeature.State
-import ai.opencode.feature.session.SessionSheetFormat
 import ai.opencode.feature.session.sessionCost
 import ai.opencode.feature.session.R
 import androidx.compose.foundation.clickable
@@ -48,6 +47,7 @@ import java.time.Instant
 
 private const val PREFS = "pills"
 private const val KEY_API_KEY = "deepseek_api_key"
+private const val KEY_CURRENCY = "display_currency"
 
 @Immutable
 private data class PillsModel(val cost: Double?, val tokens: Long?)
@@ -59,16 +59,19 @@ internal fun SessionPills(store: StoreOf<State, Action>, modifier: Modifier = Mo
     val client = remember { dependency(PillsClientKey) }
 
     var apiKey by remember { mutableStateOf<String?>(null) }
+    var currency by remember { mutableStateOf("CNY") }
     var balance by remember { mutableStateOf<Balance?>(null) }
     var rates by remember { mutableStateOf<Rates?>(null) }
     var showKeyDialog by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
-        apiKey = withContext(Dispatchers.IO) {
-            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-                .getString(KEY_API_KEY, null)
+        val stored = withContext(Dispatchers.IO) {
+            val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            prefs.getString(KEY_API_KEY, null) to prefs.getString(KEY_CURRENCY, "CNY")
         }
+        apiKey = stored.first
+        currency = stored.second ?: "CNY"
         withContext(Dispatchers.IO) { client.rates() }?.let { rates = it }
     }
     LaunchedEffect(apiKey) {
@@ -99,7 +102,26 @@ internal fun SessionPills(store: StoreOf<State, Action>, modifier: Modifier = Mo
         apiKey = key.ifEmpty { null }
     }
 
+    fun cycleCurrency() {
+        currency = when (currency) {
+            "CNY" -> "RUB"
+            "RUB" -> "USD"
+            else -> "CNY"
+        }
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+            .putString(KEY_CURRENCY, currency)
+            .apply()
+    }
+
     val unknown = stringResource(R.string.session_pills_unknown)
+    val balanceText = balance?.let { value ->
+        convertBalance(value, currency, rates)?.let { formatMoney(it.amount, it.currency) }
+            ?: formatMoney(value.total, value.currency)
+    } ?: unknown
+    val spendText = model.cost?.let { value ->
+        convertUsd(value, currency, rates)?.let { formatMoney(it.amount, it.currency) }
+            ?: formatMoney(value, "USD")
+    } ?: unknown
     Row(
         modifier
             .fillMaxWidth()
@@ -109,13 +131,12 @@ internal fun SessionPills(store: StoreOf<State, Action>, modifier: Modifier = Mo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Pill(
-            text = "${stringResource(R.string.session_pills_balance)} " +
-                (balance?.let { formatMoney(it.total, it.currency) } ?: unknown),
+            text = "${stringResource(R.string.session_pills_balance)} $balanceText",
             onClick = { showKeyDialog = true },
         )
         Pill(
-            text = "${stringResource(R.string.session_pills_spend)} " +
-                (model.cost?.let { SessionSheetFormat.cost(it) } ?: unknown),
+            text = "${stringResource(R.string.session_pills_spend)} $spendText",
+            onClick = { cycleCurrency() },
         )
         Pill(
             text = "${stringResource(R.string.session_pills_tokens)} " +
